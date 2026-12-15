@@ -1,0 +1,7 @@
+torch
+datasets<4.0.0
+sentencepiece
+sacrebleu
+matplotlib
+pyyaml
+gradio
