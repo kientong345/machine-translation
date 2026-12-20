@@ -1,4 +1,3 @@
-import random
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -110,16 +109,13 @@ class Seq2Seq(nn.Module):
         src_mask = src != self.pad_id
         return enc_out, state, src_mask
 
-    def forward(self, src, src_lens, tgt, teacher_forcing_ratio=1.0):
+    def forward(self, src, src_lens, tgt):
         enc_out, state, src_mask = self.encode(src, src_lens)
         bsz, tgt_len = tgt.shape
         outputs = torch.zeros(bsz, tgt_len - 1, self.tgt_vocab, device=src.device)
-        tok = tgt[:, 0]
         for t in range(1, tgt_len):
-            logits, state, _ = self.decoder.step(tok, state, enc_out, src_mask)
+            logits, state, _ = self.decoder.step(tgt[:, t - 1], state, enc_out, src_mask)
             outputs[:, t - 1] = logits
-            use_tf = random.random() < teacher_forcing_ratio
-            tok = tgt[:, t] if use_tf else logits.argmax(dim=-1)
         return outputs
 
 

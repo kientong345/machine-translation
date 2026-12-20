@@ -83,7 +83,7 @@ class TransformerSeq2Seq(nn.Module):
         memory = self.encoder(x, src_key_padding_mask=src_pad_mask)
         return memory, None, src_pad_mask
 
-    def forward(self, src, src_lens, tgt, teacher_forcing_ratio=1.0):
+    def forward(self, src, src_lens, tgt):
         memory, _, src_pad_mask = self.encode(src, src_lens)
         tgt_in = tgt[:, :-1]
         tgt_pad_mask = tgt_in == self.pad_id

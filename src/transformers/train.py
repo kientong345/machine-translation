@@ -27,39 +27,27 @@ DEFAULT_TCFG = {
 }
 
 
-def train_epoch(model, loader, criterion, optimizer, scheduler, scaler, device, clip):
-    model.train()
+def run_epoch(model, loader, criterion, device, optimizer=None, scheduler=None, scaler=None, clip=1.0):
+    is_train = optimizer is not None
+    model.train(is_train)
     use_amp = device.type == "cuda"
     total_loss, n_batches = 0.0, 0
-    for src, src_lens, tgt in loader:
-        src, src_lens, tgt = src.to(device), src_lens.to(device), tgt.to(device)
-        optimizer.zero_grad()
-        with torch.amp.autocast("cuda", enabled=use_amp):
-            logits = model(src, src_lens, tgt)
-            loss = criterion(logits.reshape(-1, logits.size(-1)), tgt[:, 1:].reshape(-1))
-        scaler.scale(loss).backward()
-        scaler.unscale_(optimizer)
-        nn.utils.clip_grad_norm_(model.parameters(), clip)
-        scaler.step(optimizer)
-        scaler.update()
-        scheduler.step()
-        total_loss += loss.item()
-        n_batches += 1
-    return total_loss / max(n_batches, 1)
-
-
-@torch.no_grad()
-def val_epoch(model, loader, criterion, device):
-    model.eval()
-    use_amp = device.type == "cuda"
-    total_loss, n_batches = 0.0, 0
-    for src, src_lens, tgt in loader:
-        src, src_lens, tgt = src.to(device), src_lens.to(device), tgt.to(device)
-        with torch.amp.autocast("cuda", enabled=use_amp):
-            logits = model(src, src_lens, tgt)
-            loss = criterion(logits.reshape(-1, logits.size(-1)), tgt[:, 1:].reshape(-1))
-        total_loss += loss.item()
-        n_batches += 1
+    with torch.set_grad_enabled(is_train):
+        for src, src_lens, tgt in loader:
+            src, src_lens, tgt = src.to(device), src_lens.to(device), tgt.to(device)
+            with torch.amp.autocast("cuda", enabled=use_amp):
+                logits = model(src, src_lens, tgt)
+                loss = criterion(logits.reshape(-1, logits.size(-1)), tgt[:, 1:].reshape(-1))
+            if is_train:
+                optimizer.zero_grad()
+                scaler.scale(loss).backward()
+                scaler.unscale_(optimizer)
+                nn.utils.clip_grad_norm_(model.parameters(), clip)
+                scaler.step(optimizer)
+                scaler.update()
+                scheduler.step()
+            total_loss += loss.item()
+            n_batches += 1
     return total_loss / max(n_batches, 1)
 
 
@@ -108,8 +96,8 @@ def main():
     print(f"\n=== Training transformer ({tcfg['num_layers']}L, d={tcfg['d_model']}, h={tcfg['nhead']}, Pre-LN) on {device} ===")
     for epoch in range(1, epochs + 1):
         t0 = time.perf_counter()
-        tr_loss = train_epoch(model, loaders["train"], criterion, optimizer, scheduler, scaler, device, tr_cfg["clip"])
-        va_loss = val_epoch(model, loaders["val"], criterion, device)
+        tr_loss = run_epoch(model, loaders["train"], criterion, device, optimizer, scheduler, scaler, tr_cfg["clip"])
+        va_loss = run_epoch(model, loaders["val"], criterion, device)
         dt = time.perf_counter() - t0
         total_time += dt
         mark = ""

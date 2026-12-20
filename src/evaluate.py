@@ -5,7 +5,7 @@ import sacrebleu
 import torch
 
 from data import PAD_ID, load_config, prepare_data
-from decode import beam_search_decode, decode_dataset, greedy_decode
+from decode import decode_dataset, greedy_decode
 from model import Seq2Seq
 
 
@@ -73,23 +73,20 @@ def _score_bins(bins, pairs, src_lens, hyps_by_model):
     return bleu_res, ratio_res, counts
 
 
-def _plot_bins(results, x_labels, ylabel, title, out_path, kind="bar", ref_line=None):
+def _plot_bins(results, x_labels, ylabel, title, out_path, ref_line=None):
     x = list(range(len(x_labels)))
     width = 0.35
     fig, ax = plt.subplots(figsize=(max(7.5, len(x_labels) * 0.95), 4.4))
     for i, (name, vals) in enumerate(results.items()):
-        if kind == "line":
-            ax.plot(x, vals, marker="o", linewidth=2, label=name)
-        else:
-            offset = (i - (len(results) - 1) / 2) * width
-            ax.bar([p + offset for p in x], vals, width, label=name)
+        offset = (i - (len(results) - 1) / 2) * width
+        ax.bar([p + offset for p in x], vals, width, label=name)
     if ref_line is not None:
         ax.axhline(ref_line, color="gray", linestyle="--", linewidth=1, label=f"ideal ({ref_line})")
     ax.set_xticks(x)
     ax.set_xticklabels(x_labels)
     ax.set_ylabel(ylabel)
     ax.set_title(title)
-    ax.grid(True, axis="both" if kind == "line" else "y", linestyle="--", alpha=0.4)
+    ax.grid(True, axis="y", linestyle="--", alpha=0.4)
     ax.legend()
     plt.tight_layout()
     fig.savefig(out_path, dpi=150)
@@ -109,7 +106,7 @@ def eval_by_length(models, pairs, sp_en, sp_vi, hyps_cache, beam_k, out_dir):
     coarse_bleu, _, _ = _score_bins(coarse_bins, pairs, src_lens, hyps_by_model)
     _plot_bins(
         coarse_bleu, [b[0] for b in coarse_bins],
-        "sacreBLEU", f"BLEU by Source Length ({tag})", out_dir / f"bleu_by_length_{tag}.png", kind="bar",
+        "sacreBLEU", f"BLEU by Source Length ({tag})", out_dir / f"bleu_by_length_{tag}.png",
     )
 
     print(f"\n=== Fine-grained BLEU & Length Ratio ({tag}) ===")
@@ -122,13 +119,30 @@ def eval_by_length(models, pairs, sp_en, sp_vi, hyps_cache, beam_k, out_dir):
     _plot_bins(
         fine_bleu, fine_labels,
         "sacreBLEU", f"Seq2Seq Bottleneck: BLEU vs Source Length ({tag})",
-        out_dir / f"bleu_by_length_fine_{tag}.png", kind="bar",
+        out_dir / f"bleu_by_length_fine_{tag}.png",
     )
     _plot_bins(
         fine_ratio, fine_labels,
         "Length Ratio (pred / ref)", f"Seq2Seq Bottleneck: Length Ratio vs Source Length ({tag})",
-        out_dir / f"length_ratio_by_length_{tag}.png", kind="bar", ref_line=1.0,
+        out_dir / f"length_ratio_by_length_{tag}.png", ref_line=1.0,
     )
+
+
+def plot_attention(attn, src_ids, out_ids, sp_en, sp_vi, title=None):
+    src_toks = [sp_en.id_to_piece(i) for i in src_ids]
+    tgt_toks = [sp_vi.id_to_piece(i) for i in out_ids]
+    fig, ax = plt.subplots(figsize=(max(6, len(src_toks) * 0.45), max(4, len(tgt_toks) * 0.4)))
+    ax.imshow(attn.numpy(), cmap="viridis", aspect="auto")
+    ax.set_xticks(range(len(src_toks)))
+    ax.set_xticklabels(src_toks, rotation=45, ha="right", fontsize=8)
+    ax.set_yticks(range(len(tgt_toks)))
+    ax.set_yticklabels(tgt_toks, fontsize=8)
+    ax.set_xlabel("Source (EN)")
+    ax.set_ylabel("Predicted (VI)")
+    if title:
+        ax.set_title(title)
+    plt.tight_layout()
+    return fig
 
 
 def plot_attention_examples(model, pairs, sp_en, sp_vi, max_len, device, out_dir, num_examples=5):
@@ -144,19 +158,7 @@ def plot_attention_examples(model, pairs, sp_en, sp_vi, max_len, device, out_dir
         if attn is None or len(out_ids) == 0:
             continue
 
-        src_toks = [sp_en.id_to_piece(i) for i in src_ids]
-        tgt_toks = [sp_vi.id_to_piece(i) for i in out_ids]
-
-        fig, ax = plt.subplots(figsize=(max(6, len(src_toks) * 0.45), max(4, len(tgt_toks) * 0.4)))
-        ax.imshow(attn.numpy(), cmap="viridis", aspect="auto")
-        ax.set_xticks(range(len(src_toks)))
-        ax.set_xticklabels(src_toks, rotation=45, ha="right", fontsize=8)
-        ax.set_yticks(range(len(tgt_toks)))
-        ax.set_yticklabels(tgt_toks, fontsize=8)
-        ax.set_xlabel("Source (EN)")
-        ax.set_ylabel("Predicted (VI)")
-        ax.set_title(f"Sample {idx}: {en[:60]}")
-        plt.tight_layout()
+        fig = plot_attention(attn, src_ids, out_ids, sp_en, sp_vi, title=f"Sample {idx}: {en[:60]}")
         fig.savefig(out_dir / f"attn_{idx}.png", dpi=150)
         plt.close(fig)
         print(f"[Attn {idx}] EN: {en}\n         PRED: {sp_vi.decode(out_ids)}\n         REF : {vi}")

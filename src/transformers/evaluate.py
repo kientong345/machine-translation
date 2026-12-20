@@ -53,17 +53,20 @@ def main():
     print(f"\n=== Transformer Evaluation (n={len(test_pairs)}) ===")
     print(f"{'Strategy':<20} | {'sacreBLEU':>9} | {'Decode (s)':>10} | {'ms/sent':>8}")
     print("-" * 56)
-    for label, method in (("greedy", "greedy"), ("beam k=5 (ln=True)", "beam")):
+    hyps_cache = {"transformer": {}}
+    for label, method, tag in (("greedy", "greedy", "greedy"), ("beam k=5 (ln=True)", "beam", "beam_k5_ln")):
         hyps, dt = decode_dataset(
             tf_model, test_pairs, sp_en, sp_vi, device,
             method=method, beam_size=5, length_norm=True, alpha=alpha, max_len=max_len,
         )
+        hyps_cache["transformer"][tag] = hyps
         bleu = sacrebleu.corpus_bleu(hyps, [refs], force=True).score
         print(f"{label:<20} | {bleu:9.2f} | {dt:10.2f} | {dt / len(test_pairs) * 1000:8.1f}")
 
     tf_out_dir = out_dir / "transformer"
     tf_out_dir.mkdir(parents=True, exist_ok=True)
-    eval_by_length({"transformer": tf_model}, test_pairs, sp_en, sp_vi, max_len, device, tf_out_dir)
+    eval_by_length({"transformer": tf_model}, test_pairs, sp_en, sp_vi, hyps_cache, 0, tf_out_dir)
+    eval_by_length({"transformer": tf_model}, test_pairs, sp_en, sp_vi, hyps_cache, 5, tf_out_dir)
 
 
 if __name__ == "__main__":

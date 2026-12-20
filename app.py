@@ -3,15 +3,16 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))
+sys.path.insert(1, str(Path(__file__).parent / "src" / "transformers"))
 
 import gradio as gr
-import matplotlib.pyplot as plt
 import sentencepiece as spm
 import torch
 
-from data import load_config
+from data import PAD_ID, load_config
 from decode import beam_search_decode, greedy_decode
-from evaluate import load_checkpoint
+from evaluate import load_checkpoint, plot_attention
+from transformer_model import TransformerSeq2Seq
 
 cfg = load_config("config.yaml")
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -21,29 +22,26 @@ out_dir = Path(cfg["train"]["output_dir"])
 sp_en = spm.SentencePieceProcessor(model_file=str(data_dir / "spm_en.model"))
 sp_vi = spm.SentencePieceProcessor(model_file=str(data_dir / "spm_vi.model"))
 
+def _load_transformer(ckpt_path, src_vocab, tgt_vocab, device):
+    ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
+    tcfg = ckpt["tcfg"]
+    model = TransformerSeq2Seq(
+        src_vocab, tgt_vocab, tcfg["d_model"], tcfg["nhead"], tcfg["num_layers"],
+        tcfg["dim_feedforward"], tcfg["dropout"], PAD_ID,
+    ).to(device)
+    model.load_state_dict(ckpt["model_state"])
+    return model.eval()
+
+
 models = {}
-for name in ("attention", "baseline"):
+for name in ("transformer", "attention", "baseline"):
     ckpt = out_dir / f"{name}_best.pt"
     if ckpt.exists():
-        models[name] = load_checkpoint(ckpt, sp_en.get_piece_size(), sp_vi.get_piece_size(), device)
+        loader = _load_transformer if name == "transformer" else load_checkpoint
+        models[name] = loader(ckpt, sp_en.get_piece_size(), sp_vi.get_piece_size(), device)
 
 if not models:
     raise FileNotFoundError(f"No .pt checkpoints found in {out_dir}")
-
-
-def plot_attention(attn, src_ids, out_ids):
-    src_toks = [sp_en.id_to_piece(i) for i in src_ids]
-    tgt_toks = [sp_vi.id_to_piece(i) for i in out_ids]
-    fig, ax = plt.subplots(figsize=(max(5, len(src_toks) * 0.45), max(3.5, len(tgt_toks) * 0.4)))
-    ax.imshow(attn.numpy(), cmap="viridis", aspect="auto")
-    ax.set_xticks(range(len(src_toks)))
-    ax.set_xticklabels(src_toks, rotation=45, ha="right", fontsize=8)
-    ax.set_yticks(range(len(tgt_toks)))
-    ax.set_yticklabels(tgt_toks, fontsize=8)
-    ax.set_xlabel("Source (EN)")
-    ax.set_ylabel("Predicted (VI)")
-    plt.tight_layout()
-    return fig
 
 
 def translate(text, model_name, strategy, beam_size, length_norm):
@@ -67,11 +65,11 @@ def translate(text, model_name, strategy, beam_size, length_norm):
         )
     elapsed_ms = (time.perf_counter() - t0) * 1000
 
-    fig = plot_attention(attn, src_ids, out_ids) if (attn is not None and out_ids) else None
+    fig = plot_attention(attn, src_ids, out_ids, sp_en, sp_vi) if (attn is not None and out_ids) else None
     return sp_vi.decode(out_ids), f"{elapsed_ms:.1f} ms", fig
 
 
-default_model = "attention" if "attention" in models else next(iter(models))
+default_model = next(iter(models))
 
 demo = gr.Interface(
     fn=translate,
@@ -92,7 +90,7 @@ demo = gr.Interface(
         ["Machine translation helps people communicate across different languages.", default_model, "Beam Search", 5, True],
         ["Although the weather was cold and rainy, we decided to walk to the university campus.", default_model, "Beam Search", 5, True],
     ],
-    title="EN → VI Machine Translation (Seq2Seq + Attention)",
+    title="EN → VI Machine Translation (Seq2Seq & Transformer)",
 )
 
 if __name__ == "__main__":

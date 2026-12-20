@@ -22,7 +22,7 @@ def run_epoch(model, loader, criterion, device, optimizer=None, clip=1.0):
     with torch.set_grad_enabled(is_train):
         for src, src_lens, tgt in loader:
             src, src_lens, tgt = src.to(device), src_lens.to(device), tgt.to(device)
-            logits = model(src, src_lens, tgt, teacher_forcing_ratio=1.0)
+            logits = model(src, src_lens, tgt)
             loss = criterion(logits.reshape(-1, logits.size(-1)), tgt[:, 1:].reshape(-1))
             if is_train:
                 optimizer.zero_grad()
