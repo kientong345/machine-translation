@@ -84,7 +84,7 @@ pip install -q -r requirements.txt
 
 ## Biểu đồ trong `outputs/`
 
-- [training_curves.png](outputs/training_curves.png) & [training_curves_2models.png](outputs/training_curves_2models.png): Đường cong Training & Validation Loss.
+- [training_curves.png](outputs/mt-learning-curve.png): Đường cong Training & Validation Loss.
 - [chart_q1_bleu.png](outputs/chart_q1_bleu.png): So sánh BLEU giữa Baseline và Attention.
 - [chart_decode_tradeoff.png](outputs/chart_decode_tradeoff.png): Đánh đổi giữa BLEU và thời gian giải mã theo chiến lược Greedy / Beam.
 - [bleu_by_length.png](outputs/bleu_by_length.png): Hiệu năng BLEU theo 5 nhóm độ dài câu nguồn.
