@@ -89,4 +89,4 @@ pip install -q -r requirements.txt
 - [chart_decode_tradeoff.png](outputs/chart_decode_tradeoff.png): Đánh đổi giữa BLEU và thời gian giải mã theo chiến lược Greedy / Beam.
 - [bleu_by_length.png](outputs/bleu_by_length.png): Hiệu năng BLEU theo 5 nhóm độ dài câu nguồn.
 - [chart_transformer_compare.png](outputs/chart_transformer_compare.png): So sánh BLEU và thời gian huấn luyện giữa 3 kiến trúc.
-- [attn_grid_5.png](outputs/attn_grid_5.png) & [attn_grid_all.png](outputs/attn_grid_all.png): Lưới trực quan hóa ma trận Attention.
+- [attn_grid_all.png](outputs/attn_grid_all.png): Lưới trực quan hóa ma trận Attention.
